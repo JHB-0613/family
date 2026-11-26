@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>픽셀 펫</title>
+<style>
+  :root {
+    --bg: #efe9dd;
+    --shell: #f4b6a1;
+    --shell-edge: #d98f78;
+    --ink: #2b2b3a;
+    --muted: #6d6a75;
+    --lcd: #c8d5b0;
+    --lcd-edge: #7f8f6c;
+    --btn: #fff6ec;
+    --btn-press: #f3dccb;
+    --panel: #fffaf3;
+    --accent: #e0644f;
+    --good: #4f9d3a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1d1e25;
+      --shell: #b9786a;
+      --shell-edge: #8c564a;
+      --panel: #2a2b34;
+      --ink: #f1ede6;
+      --muted: #b4afba;
+      --btn: #3a3b46;
+      --btn-press: #4a4b58;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1d1e25; --shell: #b9786a; --shell-edge: #8c564a; --panel: #2a2b34;
+    --ink: #f1ede6; --muted: #b4afba; --btn: #3a3b46; --btn-press: #4a4b58;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    padding: 16px;
+    user-select: none;
+  }
+  .device {
+    width: 100%; max-width: 320px;
+    background: var(--shell);
+    border: 3px solid var(--shell-edge);
+    border-radius: 28px 28px 40px 40px;
+    padding: 14px 16px 18px;
+    box-shadow: 0 10px 0 var(--shell-edge), 0 18px 30px rgba(0,0,0,.18);
+    position: relative;
+  }
+  .top { display: flex; justify-content: space-between; align-items: baseline; color: #3b2a26; margin-bottom: 8px; }
+  .title { font-weight: 800; letter-spacing: 1px; }
+  .clock { font-variant-numeric: tabular-nums; font-size: 13px; opacity: .8; }
+  .screen-wrap {
+    background: #3b3f4a; border-radius: 14px; padding: 10px;
+  }
+  .hud {
+    display: flex; justify-content: space-between; font-size: 12px;
+    color: #2e3b2a; background: var(--lcd); padding: 4px 8px 0; border-radius: 6px 6px 0 0;
+    font-weight: 700;
+  }
+  canvas#lcd {
+    display: block; width: 100%; aspect-ratio: 56 / 32;
+    image-rendering: pixelated; image-rendering: crisp-edges;
+    background: var(--lcd); border-radius: 0 0 6px 6px;
+  }
+  .ticker {
+    margin-top: 8px; min-height: 36px; font-size: 13px; line-height: 1.35;
+    color: #3b2a26; text-align: center; padding: 0 4px;
+  }
+  .buttons {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px;
+  }
+  .buttons button, .sub button, .panel button {
+    font: inherit; color: var(--ink);
+    background: var(--btn); border: 2px solid var(--shell-edge); border-radius: 14px;
+    padding: 8px 4px; cursor: pointer; box-shadow: 0 3px 0 var(--shell-edge);
+  }
+  .buttons button { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; font-weight: 700; }
+  .buttons button .ico { font-size: 20px; line-height: 1; }
+  button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--shell-edge); background: var(--btn-press); }
+  button:disabled { opacity: .45; cursor: default; }
+  .sub { display: flex; gap: 8px; margin-top: 12px; }
+  .sub button { flex: 1; font-size: 12px; padding: 6px 4px; }
+  .modal {
+    position: fixed; inset: 0; background: rgba(20,20,28,.45);
+    display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10;
+  }
+  .modal.open { display: flex; }
+  .panel {
+    background: var(--panel); color: var(--ink);
+    width: 100%; max-width: 320px; max-height: 85vh; overflow: auto;
+    border-radius: 18px; padding: 16px; border: 3px solid var(--shell-edge);
+  }
+  .panel h2 { margin: 0 0 10px; font-size: 17px; }
+  .panel p { margin: 6px 0; font-size: 14px; line-height: 1.5; }
+  .panel .row { display: flex; justify-content: space-between; font-size: 14px; padding: 5px 0; border-bottom: 1px dashed rgba(127,127,127,.3); }
+  .panel .row span:last-child { font-weight: 700; }
+  .panel .actions { display: flex; gap: 8px; margin-top: 14px; }
+  .panel .actions button { flex: 1; padding: 10px; font-weight: 700; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .dex { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .dex .cell { background: var(--lcd); border-radius: 10px; padding: 6px; text-align: center; color: #2e3b2a; }
+  .dex canvas { width: 48px; height: 48px; image-rendering: pixelated; }
+  .dex .nm { font-size: 12px; font-weight: 700; }
+  .dex .hint { font-size: 10px; line-height: 1.3; opacity: .8; }
+  .log { font-size: 13px; line-height: 1.5; padding-left: 0; list-style: none; margin: 0; }
+  .log li { border-bottom: 1px dashed rgba(127,127,127,.3); padding: 4px 0; }
+  .log time { color: var(--muted); font-size: 11px; margin-right: 6px; font-variant-numeric: tabular-nums; }
+  /* 훈련 미니게임 */
+  .bar { position: relative; height: 34px; background: var(--lcd); border-radius: 10px; overflow: hidden; margin: 14px 0 8px; border: 2px solid var(--lcd-edge); }
+  .bar .zone { position: absolute; top: 0; bottom: 0; background: rgba(79,157,58,.55); }
+  .bar .cursor { position: absolute; top: -2px; bottom: -2px; width: 6px; background: #2b2b3a; border-radius: 3px; }
+  .dots { text-align: center; font-size: 20px; letter-spacing: 6px; }
+  .seg { display: flex; gap: 6px; }
+  .seg button { flex: 1; padding: 8px; }
+  .seg button.on { background: var(--accent); color: #fff; }
+</style>
+</head>
+<body>
+
+<div class="device">
+  <div class="top">
+    <span class="title">픽셀 펫</span>
+    <span class="clock" id="clock">--:--</span>
+  </div>
+  <div class="screen-wrap">
+    <div class="hud"><span id="hudName">알</span><span id="hudStat"></span></div>
+    <canvas id="lcd" width="56" height="32"></canvas>
+  </div>
+  <div class="ticker" id="ticker">알을 받았어요. 곧 태어날 것 같아요!</div>
+  <div class="buttons">
+    <button data-act="feed"><span class="ico">🍙</span>먹이</button>
+    <button data-act="train"><span class="ico">🎯</span>훈련</button>
+    <button data-act="clean"><span class="ico">🧹</span>청소</button>
+    <button data-act="heal"><span class="ico">💊</span>치료</button>
+    <button data-act="light"><span class="ico">💡</span>불 끄기</button>
+    <button data-act="status"><span class="ico">📊</span>상태</button>
+  </div>
+  <div class="sub">
+    <button data-act="dex">📖 도감</button>
+    <button data-act="log">📜 기록</button>
+    <button data-act="settings">⚙️ 설정</button>
+  </div>
+</div>
+
+<div class="modal" id="modal"><div class="panel" id="panel"></div></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= 도트 그림 =================
+   각 몬스터는 왼쪽 절반(8칸)만 그리고 좌우 대칭으로 펼칩니다.
+   k=테두리, w=흰색, a=몸 색, b=보조 색, c=포인트 색, .=투명 */
+const INK = '#2b2b3a';
+const SPECIES = {
+  egg: { name: '알', stage: 0, pal: { a: '#e8a25a', w: '#f6f1e4' },
+    hint: '모든 이야기의 시작.',
+    half: ['........','......kk','....kkww','...kwwww','..kwwaaw','..kwaaaw','.kwwwaaw','.kwwwwww',
+           '.kaawwww','.kaaawww','.kwaawww','.kwwwwwa','..kwwwaa','...kwwww','....kkww','......kk'] },
+  malang: { name: '말랑이', stage: 1, pal: { a: '#9ad1f5', b: '#f5a3b8' },
+    hint: '알에서 갓 태어난 물방울 아기.',
+    half: ['........','........','........','........','........','......kk','....kkaa','...kaaaa',
+           '..kaaaaa','..kaaaka','..kaaaka','..kbaaaa','..kaaaaa','...kkkkk','........','........'] },
+  kong: { name: '콩돌이', stage: 2, pal: { a: '#9fd67a', b: '#f5a3b8', c: '#4f9d3a' },
+    hint: '유년기에 실수 없이 잘 돌보면…',
+    half: ['........','...cc...','....ccc.','.......c','.....kkk','....kaaa','...kaaaa','..kaawka',
+           '..kaaaka','..kbaaaa','..kaaaaa','..kaaaaa','...kaaaa','....kaka','....kkk.','........'] },
+  kkomul: { name: '꼬물이', stage: 2, pal: { a: '#c9a3f0', b: '#8a5fc7' },
+    hint: '유년기에 돌봄 실수가 많으면…',
+    half: ['........','....k...','.....k..','......kk','.....kaa','....kaaa','...kawka','...kaaka',
+           '...kaaaa','..kaabaa','.kaaaaaa','.kabaaab','kaaaaaaa','kkkkkkkk','........','........'] },
+  bulkkori: { name: '불꼬리', stage: 3, pal: { a: '#f08a4b', b: '#ffd58a', c: '#ff4d3a' },
+    hint: '성장기에 훈련을 6번 이상 하면…',
+    half: ['.......c','......cc','......cc','.....kkk','....kaaa','...kaaaa','...kawka','...kaaka',
+           '...kaaaa','....kaaa','..kakbbb','.kaakbbb','..kkabbb','...kaaaa','...kaak.','..kkkk..'] },
+  somi: { name: '솜뭉치', stage: 3, pal: { a: '#f3e3c8', b: '#f5a3b8' },
+    hint: '성장기를 무난하게 보내면…',
+    half: ['........','..kk....','.kbak...','.kaaakkk','.kaaaaaa','kaaaaaaa','kaawkaaa','kaaakaaa',
+           'kbbaaaaa','kaaaaaak','.kaaaaaa','kaaaaaaa','kaaaaaaa','.kaaaaaa','..kkkkkk','........'] },
+  bat: { name: '먹물박쥐', stage: 3, pal: { a: '#5a5d7a', b: '#8f93c9', c: '#ff5a6e' },
+    hint: '성장기에 돌봄 실수가 3번 이상이면…',
+    half: ['........','........','....k...','....kakk','k...kaaa','kak.kaaa','kaaakaca','kaaaakaa',
+           'kaaaaaaa','kaakaaaa','kak.kaaa','k...kaaa','....kkaa','.....k.k','........','........'] },
+  dragon: { name: '홍염룡', stage: 4, pal: { a: '#d6453a', b: '#ffcf7a', c: '#ffe14d' },
+    hint: '불꼬리를 잘 키우면…',
+    half: ['.k......','.kk.....','..kk.kkk','...kkaaa','...kaaaa','..kaacka','..kaaaka','...kaaaa',
+           'k...kaaa','kak.kbbb','kaakkbbb','kaaakbbb','.kakabbb','..kkaaaa','...kaak.','..kkkk..'] },
+  cloud: { name: '구름곰', stage: 4, pal: { a: '#a7c7ff', b: '#f5a3b8' },
+    hint: '솜뭉치를 잘 키우면…',
+    half: ['..www...','.wwwww.w','.kk.....','kbak.kkk','kbakaaaa','.kaaaaaa','kaaaaaaa','kaaakaaa',
+           'kaaaaaaa','kbbaaaww','kaaaaawk','.kaaaaaa','kakaaaaa','kakaaaaa','.kkaaaaa','..kkkkkk'] },
+  moon: { name: '그믐날개', stage: 4, pal: { a: '#3d3f6b', b: '#8f93c9', c: '#ffe066' },
+    hint: '먹물박쥐를 잘 키우면…',
+    half: ['......cc','.....c..','k....kkk','kk..kaaa','kak.kaaa','kaaakaca','kaaakaaa','kaaakabb',
+           'kaaakabb','kakakabb','k.k.kaaa','....kaaa','.....kaa','.....kak','........','........'] },
+  golem: { name: '녹슨골렘', stage: 4, pal: { a: '#8f9aa3', b: '#c06a3a', c: '#6effc1' },
+    hint: '성숙기에 돌봄 실수가 4번 이상이면…',
+    half: ['........','...kkkkk','...kaaaa','...kaaaa','...kacca','...kaaaa','...kakak','kkkkkkkk',
+           'kaakaaaa','kaakabaa','kaakaaab','kkkkaaaa','...kaaaa','...kaak.','..kaaak.','..kkkkk.'] },
+};
+const DEX_ORDER = ['egg','malang','kong','kkomul','bulkkori','somi','bat','dragon','cloud','moon','golem'];
+
+const ICONS = {
+  poop:  { pal: { a: '#8a5a2b' }, rows: ['..k...','.kak..','.kaak.','kaaaak','kakaak','kkkkkk'] },
+  rice:  { pal: { w: '#ffffff', b: '#2f5130' }, rows: ['..kk..','.kwwk.','kwwwwk','kwwwwk','kbbbbk','.kkkk.'] },
+  candy: { pal: { c: '#ff7aa8' }, rows: ['......','k.kk.k','kkcckk','kkcckk','k.kk.k','......'] },
+  heart: { pal: { c: '#e0644f' }, rows: ['cc.cc','ccccc','ccccc','.ccc.','..c..'] },
+  skull: { pal: { w: '#ffffff' }, rows: ['.www.','wkwkw','wwwww','.w.w.'] },
+  zz:    { pal: {}, rows: ['kkkk','..k.','.k..','kkkk'] },
+  bang:  { pal: {}, rows: ['k','k','k','.','k'] },
+  no:    { pal: { c: '#e0644f' }, rows: ['c...c','.c.c.','..c..','.c.c.','c...c'] },
+};
+
+function buildSprite(def) {
+  const rows = def.rows || def.half.map(h => { const l = (h + '........').slice(0, 8); return l + [...l].reverse().join(''); });
+  return { rows, w: rows[0].length, h: rows.length, pal: Object.assign({ k: INK, w: '#ffffff' }, def.pal) };
+}
+const SPR = {}; for (const id in SPECIES) SPR[id] = buildSprite(SPECIES[id]);
+const ICO = {}; for (const id in ICONS) ICO[id] = buildSprite(ICONS[id]);
+
+function drawSprite(ctx, spr, x, y, opts = {}) {
+  const { cut = 0, color = null } = opts;
+  for (let r = cut; r < spr.h; r++) {
+    const row = spr.rows[r];
+    for (let c = 0; c < spr.w; c++) {
+      const ch = row[c];
+      if (ch === '.' || ch === ' ') continue;
+      ctx.fillStyle = color || spr.pal[ch] || INK;
+      ctx.fillRect(Math.round(x) + c, Math.round(y) + r, 1, 1);
+    }
+  }
+}
+
+/* ================= 게임 규칙 ================= */
+const STAGES = [
+  { label: '알',     dur: 3 },
+  { label: '유년기', dur: 60,   hunger: 20, mood: 25, poop: 40,  baseW: 5 },
+  { label: '성장기', dur: 600,  hunger: 45, mood: 50, poop: 90,  baseW: 10 },
+  { label: '성숙기', dur: 1440, hunger: 60, mood: 70, poop: 120, baseW: 20 },
+  { label: '완전체', dur: 2880, hunger: 75, mood: 90, poop: 150, baseW: 30 },
+];
+const SLEEP_START = 23, SLEEP_END = 7;   // 밤 11시 ~ 아침 7시
+const NEGLECT_LIMIT = 720;               // 12시간 방치하면 떠나요
+const SAVE_KEY = 'pixel-pet-save-v1';
+const MAX_CATCHUP_MIN = 60 * 24 * 7;
+
+function newState(prev) {
+  const now = Date.now();
+  return {
+    v: 1, gen: prev ? prev.gen + 1 : 1,
+    dex: prev ? prev.dex : { egg: true },
+    history: prev ? prev.history : [],
+    speed: prev ? prev.speed : 1,
+    species: 'egg', stage: 0, stageMin: 0, ageMin: 0,
+    hunger: 2, mood: 2, weight: 5, poop: 0,
+    sick: false, sickMin: 0,
+    asleep: false, lightsOff: false, lightsMin: 0, lightsFlag: false,
+    mistakes: 0, totalMistakes: 0, training: 0, totalTraining: 0,
+    hT: 0, mT: 0, pT: 0, hungerZero: 0, moodZero: 0,
+    gameTime: now, lastTs: now, acc: 0,
+    log: prev ? prev.log : [],
+  };
+}
+
+function josa(word, withBatchim, without) {
+  const c = word.charCodeAt(word.length - 1);
+  if (c < 0xAC00 || c > 0xD7A3) return word + without;
+  return word + ((c - 0xAC00) % 28 ? withBatchim : without);
+}
+const nm = (s) => SPECIES[s.species].name;
+
+let S = load() || newState();
+let catchingUp = false;
+const anim = { type: null, t: 0, data: null };
+
+function log(msg) {
+  S.log.push({ t: S.gameTime, msg });
+  if (S.log.length > 80) S.log.splice(0, S.log.length - 80);
+  if (!catchingUp) say(msg);
+}
+
+function isSleepTime(t) { const h = new Date(t).getHours(); return h >= SLEEP_START || h < SLEEP_END; }
+
+function mistake(msg) { S.mistakes++; S.totalMistakes++; log(msg + ' (돌봄 실수 +1)'); }
+
+function nextSpecies() {
+  switch (S.species) {
+    case 'egg': return 'malang';
+    case 'malang': return S.mistakes <= 1 ? 'kong' : 'kkomul';
+    case 'kong': case 'kkomul': return S.mistakes >= 3 ? 'bat' : (S.training >= 6 ? 'bulkkori' : 'somi');
+    case 'bulkkori': return S.mistakes >= 4 ? 'golem' : 'dragon';
+    case 'somi': return S.mistakes >= 4 ? 'golem' : 'cloud';
+    case 'bat': return S.mistakes >= 4 ? 'golem' : 'moon';
+  }
+  return null;
+}
+
+function evolve() {
+  const from = S.species, to = nextSpecies();
+  if (!to) return;
+  const fromName = nm(S);
+  S.species = to; S.stage = SPECIES[to].stage; S.stageMin = 0;
+  S.mistakes = 0; S.training = 0;
+  S.weight = Math.max(S.weight, STAGES[S.stage].baseW);
+  S.dex[to] = true;
+  if (from === 'egg') { S.hunger = 2; S.mood = 2; log('알이 깨지고 ' + josa(SPECIES[to].name, '이', '가') + ' 태어났어요!'); }
+  else log(josa(fromName, '이', '가') + ' ' + SPECIES[to].name + '(으)로 진화했어요!');
+  if (!catchingUp) startAnim(from === 'egg' ? 'hatch' : 'evolve', { from, to });
+}
+
+function depart(reason) {
+  const name = nm(S);
+  S.history.push({ gen: S.gen, species: S.species, ageMin: S.ageMin, reason, t: S.gameTime });
+  log(name + reason);
+  const keepTime = S.gameTime;
+  S = newState(S);
+  S.gameTime = keepTime;
+  log((S.gen) + '세대 알이 도착했어요.');
+  pendingNotice = { title: '안녕, ' + name, body: name + reason + '<br>새 알이 도착했어요. ' + S.gen + '세대를 시작해요!' };
+}
+let pendingNotice = null;
+
+function stepMinute() {
+  S.gameTime += 60000; S.stageMin++; S.ageMin++;
+  const st = STAGES[S.stage];
+  if (S.stage === 0) { if (S.stageMin >= st.dur) evolve(); return; }
+
+  const asleep = isSleepTime(S.gameTime);
+  if (asleep !== S.asleep) {
+    S.asleep = asleep; S.lightsMin = 0;
+    if (asleep) log(josa(nm(S), '이', '가') + ' 졸려 해요. 불을 꺼 주세요.');
+    else { S.lightsOff = false; S.lightsFlag = false; log(josa(nm(S), '이', '가') + ' 일어났어요. 좋은 아침!'); }
+  }
+
+  if (asleep) {
+    if (!S.lightsOff) {
+      S.lightsMin++;
+      if (S.lightsMin >= 30 && !S.lightsFlag) { S.lightsFlag = true; mistake('불이 켜져 있어서 잠을 설쳤어요.'); }
+    }
+  } else {
+    if (++S.hT >= st.hunger) { S.hT = 0; if (S.hunger > 0) { S.hunger--; if (S.hunger === 0) log('배고프대요! 🍙'); } }
+    if (++S.mT >= st.mood)   { S.mT = 0; if (S.mood > 0) { S.mood--; if (S.mood === 0) log('심심하대요! 놀아 주세요.'); } }
+    if (++S.pT >= st.poop) {
+      S.pT = 0;
+      if (S.poop < 4) { S.poop++; log('응가를 했어요. 💩'); }
+      if (S.poop >= 3 && !S.sick && Math.random() < 0.5) { S.sick = true; log('더러워서 병에 걸렸어요! 💊'); }
+    }
+    if (S.hunger === 0) { S.hungerZero++; if (S.hungerZero % 30 === 0) mistake('배고파서 한참 울었어요.'); } else S.hungerZero = 0;
+    if (S.mood === 0)   { S.moodZero++;   if (S.moodZero % 30 === 0) mistake('심심해서 토라졌어요.'); } else S.moodZero = 0;
+  }
+
+  if (S.sick) {
+    S.sickMin++;
+    if (S.sickMin % 120 === 0) mistake('아픈데 치료를 못 받았어요.');
+    if (S.sickMin >= NEGLECT_LIMIT) return depart('은(는) 아픈 채로 너무 오래 방치되어 떠나 버렸어요…');
+  }
+  if (S.hungerZero >= NEGLECT_LIMIT) return depart('은(는) 너무 배가 고파서 먹을 것을 찾아 떠나 버렸어요…');
+
+  if (S.stageMin >= st.dur) {
+    if (S.stage === 4) return depart('은(는) 충분히 행복하게 살고, 넓은 세상으로 여행을 떠났어요. ✨');
+    evolve();
+  }
+}
+
+/* ================= 저장 / 진행 ================= */
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
+function load() {
+  try { const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null; const s = JSON.parse(raw); return s && s.v === 1 ? s : null; }
+  catch (e) { return null; }
+}
+
+function advance(silent) {
+  const now = Date.now();
+  const dt = Math.max(0, now - S.lastTs);
+  S.lastTs = now;
+  S.acc += dt * S.speed;
+  let mins = Math.floor(S.acc / 60000);
+  if (mins <= 0) return [];
+  S.acc -= mins * 60000;
+  if (mins > MAX_CATCHUP_MIN) mins = MAX_CATCHUP_MIN;
+  const startLen = S.log.length, startGen = S.gen;
+  catchingUp = silent || mins > 1;
+  for (let i = 0; i < mins; i++) stepMinute();
+  catchingUp = false;
+  if (mins >= 10 && S.gen === startGen) return S.log.slice(startLen);
+  if (S.gen !== startGen) return S.log.slice(-6);
+  return [];
+}
+
+/* ================= 화면 그리기 ================= */
+const W = 56, H = 32;
+const cv = document.getElementById('lcd');
+const ctx = cv.getContext('2d');
+const pet = { x: 14, dir: 1, frame: 0 };
+
+function startAnim(type, data) { anim.type = type; anim.t = 0; anim.data = data || null; }
+
+function frame() {
+  pet.frame ^= 1;
+  if (anim.type) {
+    anim.t++;
+    const len = { eat: 8, snack: 8, happy: 6, no: 6, clean: 14, evolve: 14, hatch: 10, heal: 6 }[anim.type] || 6;
+    if (anim.t >= len) {
+      const done = anim.type; anim.type = null;
+      if (done === 'heal') startAnim('happy');
+    }
+  } else if (!S.asleep && S.stage > 0) {
+    if (Math.random() < 0.25) pet.dir = Math.random() < 0.5 ? -1 : 1;
+    pet.x += pet.dir * (S.sick ? 0.5 : 1);
+    const maxX = W - 16 - (S.poop > 0 ? 14 : 2);
+    if (pet.x < 1) { pet.x = 1; pet.dir = 1; }
+    if (pet.x > maxX) { pet.x = maxX; pet.dir = -1; }
+  }
+  draw();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#c8d5b0'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#b6c49d'; ctx.fillRect(0, H - 2, W, 2);   // 바닥
+
+  const spr = SPR[S.species];
+  const baseY = H - 2 - spr.h;
+  let x = pet.x, y = baseY;
+
+  if (S.stage === 0) {
+    x = (W - 16) / 2 + (pet.frame ? 1 : -1) * (S.stageMin >= STAGES[0].dur - 1 ? 1 : 0.5);
+    drawSprite(ctx, spr, x, y);
+  } else if (anim.type === 'hatch') {
+    const showEgg = anim.t < 6 && anim.t % 2 === 0;
+    x = (W - 16) / 2; pet.x = x;
+    if (showEgg) drawSprite(ctx, SPR.egg, x + (anim.t % 4 ? 1 : -1), H - 2 - 16);
+    else drawSprite(ctx, spr, x, baseY);
+    if (anim.t >= 6) drawSprite(ctx, ICO.heart, x + 16, baseY - 2);
+  } else if (anim.type === 'evolve') {
+    const flash = anim.t < 10 && anim.t % 2 === 0;
+    if (anim.t < 10 && anim.t % 4 < 2) { ctx.fillStyle = '#eef4e2'; ctx.fillRect(0, 0, W, H - 2); }
+    const s2 = flash ? SPR[anim.data.from] : spr;
+    drawSprite(ctx, s2, x, H - 2 - s2.h);
+  } else {
+    if (S.asleep) {
+      y = baseY + 1;
+      drawSprite(ctx, spr, x, y);
+      const zx = x + 15, zy = baseY - 4 - (pet.frame ? 1 : 0);
+      if (!S.lightsOff) drawSprite(ctx, ICO.zz, zx, zy);
+    } else {
+      if (anim.type === 'happy') y = baseY - (anim.t % 2 ? 3 : 0);
+      else y = baseY - (pet.frame && !S.sick ? 1 : 0);
+      let dx = 0;
+      if (anim.type === 'no') dx = anim.t % 2 ? 1 : -1;
+      drawSprite(ctx, spr, x + dx, y);
+      if (anim.type === 'happy') drawSprite(ctx, ICO.heart, x + 16, baseY - 4);
+      if (anim.type === 'no' && anim.data && anim.data.mark) drawSprite(ctx, ICO.no, x + 16, baseY - 4);
+      if (anim.type === 'eat' || anim.type === 'snack') {
+        const food = anim.type === 'eat' ? ICO.rice : ICO.candy;
+        const cut = Math.min(food.h, Math.floor(anim.t / 2) * 2);
+        const fx = Math.min(x + 16, W - 7);
+        drawSprite(ctx, food, fx, H - 2 - food.h, { cut });
+      }
+      if (S.sick) drawSprite(ctx, ICO.skull, x + 16, baseY);
+    }
+  }
+
+  // 응가
+  if (S.poop > 0) {
+    const spots = [[W - 7, H - 8], [W - 14, H - 8], [W - 7, H - 15], [W - 14, H - 15]];
+    for (let i = 0; i < S.poop; i++) {
+      const [px, py] = spots[i];
+      drawSprite(ctx, ICO.poop, px, py);
+      if (pet.frame) { ctx.fillStyle = INK; ctx.fillRect(px + 1, py - 2, 1, 1); ctx.fillRect(px + 4, py - 3, 1, 1); }
+    }
+  }
+  // 청소 애니메이션: 물결이 오른쪽에서 왼쪽으로 지나가요
+  if (anim.type === 'clean') {
+    const wx = W - Math.floor(anim.t * (W / 12));
+    ctx.fillStyle = '#7fb0d6'; ctx.fillRect(Math.max(0, wx), 0, W, H);
+    ctx.fillStyle = '#c8d5b0'; ctx.fillRect(Math.max(0, wx) + 4, 0, W, H);
+  }
+
+  // 불 끄기
+  if (S.lightsOff) {
+    ctx.fillStyle = 'rgba(27,34,25,.9)'; ctx.fillRect(0, 0, W, H);
+    if (S.asleep) drawSprite(ctx, ICO.zz, pet.x + 15, baseY - 4 - (pet.frame ? 1 : 0), { color: '#c8d5b0' });
+  }
+
+  // 돌봐 달라는 신호
+  if (needsCare() && pet.frame) drawSprite(ctx, ICO.bang, W - 2, 1, { color: S.lightsOff ? '#c8d5b0' : '#e0644f' });
+}
+
+function needsCare() {
+  if (S.stage === 0) return false;
+  if (S.asleep) return !S.lightsOff || S.sick;
+  return S.hunger === 0 || S.mood === 0 || S.sick || S.poop >= 2;
+}
+
+/* ================= UI ================= */
+const $ = (id) => document.getElementById(id);
+let sayTimer = null;
+function say(msg) {
+  $('ticker').textContent = msg;
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => { $('ticker').textContent = idleLine(); }, 6000);
+}
+function idleLine() {
+  if (S.stage === 0) return '알이 꿈틀거려요… 곧 태어날 것 같아요!';
+  if (S.asleep) return S.lightsOff ? '쿨쿨… 좋은 꿈 꾸는 중.' : '졸려 해요. 불을 꺼 주세요. 💡';
+  if (S.sick) return '아파 보여요. 약을 주세요. 💊';
+  if (S.hunger === 0) return '배고파서 울고 있어요! 🍙';
+  if (S.mood === 0) return '심심해서 시무룩해요. 훈련하며 놀아 주세요!';
+  if (S.poop >= 2) return '응가가 쌓였어요. 청소해 주세요! 🧹';
+  const lines = ['기분 좋게 돌아다니고 있어요.', '두리번두리번…', '오늘도 무럭무럭!', '당신을 쳐다보고 있어요.'];
+  return lines[Math.floor(S.ageMin / 7) % lines.length];
+}
+
+const hearts = (n) => '♥'.repeat(n) + '♡'.repeat(4 - n);
+function fmtAge(m) {
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  if (d) return d + '일 ' + h + '시간';
+  if (h) return h + '시간 ' + mm + '분';
+  return mm + '분';
+}
+function fmtClock(t) { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+
+function updateHud() {
+  $('clock').textContent = fmtClock(S.gameTime) + (S.speed > 1 ? ' ×' + S.speed : '');
+  $('hudName').textContent = nm(S) + ' · ' + STAGES[S.stage].label;
+  $('hudStat').textContent = S.stage === 0 ? '' : '🍙' + S.hunger + ' 😊' + S.mood;
+  const lightBtn = document.querySelector('[data-act="light"]');
+  lightBtn.innerHTML = S.lightsOff ? '<span class="ico">🌙</span>불 켜기' : '<span class="ico">💡</span>불 끄기';
+  for (const b of document.querySelectorAll('.buttons button')) {
+    const a = b.dataset.act;
+    b.disabled = S.stage === 0 && a !== 'status';
+  }
+  document.title = (needsCare() ? '(!) ' : '') + '픽셀 펫';
+}
+
+function openPanel(html, onMount) {
+  $('panel').innerHTML = html;
+  $('modal').classList.add('open');
+  const close = $('panel').querySelector('[data-close]');
+  if (close) close.onclick = closePanel;
+  if (onMount) onMount($('panel'));
+}
+function closePanel() { $('modal').classList.remove('open'); stopTraining(); }
+$('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closePanel(); });
+
+function busy() { return anim.type === 'evolve' || anim.type === 'hatch'; }
+function blockedBySleep() {
+  if (S.asleep) { say('쿨쿨 자고 있어요. 깨우지 말아 주세요.'); return true; }
+  return false;
+}
+
+const ACTIONS = {
+  feed() {
+    if (blockedBySleep()) return;
+    openPanel(`<h2>무엇을 줄까요?</h2>
+      <p class="muted">배고픔 ${hearts(S.hunger)} · 기분 ${hearts(S.mood)} · 몸무게 ${S.weight}g</p>
+      <div class="actions"><button data-food="rice">🍙 밥<br><span class="muted">배고픔 +1</span></button>
+      <button data-food="candy">🍬 간식<br><span class="muted">기분 +1, 살쪄요</span></button></div>
+      <div class="actions"><button data-close>닫기</button></div>`, (p) => {
+      p.querySelectorAll('[data-food]').forEach(b => b.onclick = () => { closePanel(); feed(b.dataset.food); });
+    });
+  },
+  train() {
+    if (blockedBySleep()) return;
+    if (S.sick) { startAnim('no', { mark: true }); say('아파서 훈련할 수 없어요. 먼저 치료해 주세요.'); return; }
+    openTraining();
+  },
+  clean() {
+    if (S.poop === 0) { say('이미 깨끗해요! ✨'); return; }
+    startAnim('clean');
+    setTimeout(() => { S.poop = 0; S.pT = 0; save(); say('깨끗하게 치웠어요! ✨'); }, 700);
+  },
+  heal() {
+    if (!S.sick) { say('지금은 건강해요!'); return; }
+    S.sick = false; S.sickMin = 0; save();
+    startAnim('heal'); say('약을 먹고 나았어요! 💪');
+  },
+  light() {
+    S.lightsOff = !S.lightsOff; save();
+    if (S.lightsOff) say(S.asleep ? '불을 껐어요. 잘 자!' : '불을 껐어요. 아직 안 졸린 것 같지만…');
+    else say(S.asleep ? '불을 켰어요. 눈부셔 해요…' : '불을 켰어요.');
+    updateHud(); draw();
+  },
+  status() { openStatus(); },
+  dex() { openDex(); },
+  log() { openLog(); },
+  settings() { openSettings(); },
+};
+
+function feed(kind) {
+  const st = STAGES[S.stage];
+  if (kind === 'rice') {
+    if (S.hunger >= 4) { startAnim('no', { mark: true }); say('배불러서 더 못 먹겠대요!'); return; }
+    S.hunger++; S.weight += 1; S.hungerZero = 0;
+    startAnim('eat'); say('냠냠! 맛있게 먹었어요. 🍙');
+  } else {
+    S.mood = Math.min(4, S.mood + 1); S.weight += 2; S.moodZero = 0;
+    startAnim('snack'); say('간식이다! 신났어요. 🍬');
+    if (S.weight >= st.baseW + 20 && !S.sick && Math.random() < 0.25) {
+      S.sick = true; setTimeout(() => say('간식을 너무 많이 먹어서 탈이 났어요! 💊'), 2500);
+    }
+  }
+  save(); updateHud();
+}
+
+/* ---- 훈련 미니게임: 움직이는 막대를 초록 칸에서 멈추기 ---- */
+let train = null;
+function openTraining() {
+  openPanel(`<h2>🎯 훈련</h2>
+    <p>움직이는 막대가 <b>초록 칸</b>에 왔을 때 눌러요! 3번 중 2번 성공하면 훈련 성공.</p>
+    <div class="bar" id="bar"><div class="zone" id="zone"></div><div class="cursor" id="cursor"></div></div>
+    <div class="dots" id="dots">○○○</div>
+    <div class="actions"><button id="hit">지금! (스페이스)</button></div>
+    <div class="actions"><button data-close>그만하기</button></div>`, () => {
+    train = { round: 0, results: [], pos: 0, dir: 1, speed: 0.9, raf: 0, last: performance.now(), zone: 0, zw: 22, lock: false };
+    newRound();
+    $('hit').onclick = hit;
+    train.raf = requestAnimationFrame(tickTrain);
+  });
+}
+function newRound() {
+  train.zw = 24 - train.round * 4;
+  train.zone = 10 + Math.random() * (80 - train.zw);
+  train.speed = 0.08 + train.round * 0.035;
+  $('zone').style.left = train.zone + '%'; $('zone').style.width = train.zw + '%';
+}
+function tickTrain(now) {
+  if (!train) return;
+  const dt = now - train.last; train.last = now;
+  if (!train.lock) {
+    train.pos += train.dir * train.speed * dt;
+    if (train.pos > 97) { train.pos = 97; train.dir = -1; }
+    if (train.pos < 0) { train.pos = 0; train.dir = 1; }
+    $('cursor').style.left = train.pos + '%';
+  }
+  train.raf = requestAnimationFrame(tickTrain);
+}
+function hit() {
+  if (!train || train.lock) return;
+  const c = train.pos + 1.5;
+  const ok = c >= train.zone && c <= train.zone + train.zw;
+  train.results.push(ok); train.round++; train.lock = true;
+  $('dots').textContent = train.results.map(r => r ? '●' : '✕').join('') + '○'.repeat(3 - train.results.length);
+  setTimeout(() => {
+    if (!train) return;
+    if (train.round < 3) { train.lock = false; newRound(); return; }
+    const wins = train.results.filter(Boolean).length;
+    stopTraining(); closePanel();
+    S.weight = Math.max(1, S.weight - 1);
+    if (wins >= 2) {
+      S.training++; S.totalTraining++; S.mood = Math.min(4, S.mood + 1); S.moodZero = 0;
+      startAnim('happy'); say(`훈련 성공! (${wins}/3) 기분 +1, 훈련 횟수 ${S.training}회`);
+    } else {
+      startAnim('no'); say(`아쉬워요… (${wins}/3) 다시 도전해 봐요!`);
+    }
+    save(); updateHud();
+  }, 500);
+}
+function stopTraining() { if (train) { cancelAnimationFrame(train.raf); train = null; } }
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && train) { e.preventDefault(); hit(); return; }
+  if ($('modal').classList.contains('open')) { if (e.key === 'Escape') closePanel(); return; }
+  const keys = { '1': 'feed', '2': 'train', '3': 'clean', '4': 'heal', '5': 'light', '6': 'status' };
+  if (keys[e.key]) doAction(keys[e.key]);
+});
+
+function openStatus() {
+  const st = STAGES[S.stage];
+  const left = Math.max(0, st.dur - S.stageMin);
+  const nextLabel = S.stage === 4 ? '여행을 떠나기까지' : (S.stage === 0 ? '태어나기까지' : '다음 진화까지');
+  openPanel(`<h2>📊 ${nm(S)} <span class="muted">${S.gen}세대</span></h2>
+    <div class="row"><span>단계</span><span>${st.label}</span></div>
+    <div class="row"><span>나이</span><span>${fmtAge(S.ageMin)}</span></div>
+    <div class="row"><span>${nextLabel}</span><span>약 ${fmtAge(left)}</span></div>
+    ${S.stage ? `
+    <div class="row"><span>배고픔</span><span>${hearts(S.hunger)}</span></div>
+    <div class="row"><span>기분</span><span>${hearts(S.mood)}</span></div>
+    <div class="row"><span>몸무게</span><span>${S.weight}g</span></div>
+    <div class="row"><span>이번 단계 훈련</span><span>${S.training}회</span></div>
+    <div class="row"><span>이번 단계 돌봄 실수</span><span>${S.mistakes}회</span></div>
+    <div class="row"><span>건강</span><span>${S.sick ? '아픔 🤒' : '건강 😊'}</span></div>` : ''}
+    <p class="muted">진화 모습은 이번 단계의 훈련 횟수와 돌봄 실수로 정해져요. 밤 ${SLEEP_START}시~아침 ${SLEEP_END}시에는 잠을 자요.</p>
+    <div class="actions"><button data-close>닫기</button></div>`);
+}
+
+function spriteCanvas(id, unknown) {
+  const c = document.createElement('canvas'); c.width = 16; c.height = 16;
+  drawSprite(c.getContext('2d'), SPR[id], 0, 16 - SPR[id].h, unknown ? { color: 'rgba(46,59,42,.35)' } : {});
+  return c;
+}
+function openDex() {
+  const found = DEX_ORDER.filter(id => S.dex[id]).length;
+  openPanel(`<h2>📖 도감 <span class="muted">${found}/${DEX_ORDER.length}</span></h2>
+    <div class="dex" id="dexGrid"></div>
+    <div class="actions"><button data-close>닫기</button></div>`, () => {
+    const g = $('dexGrid');
+    for (const id of DEX_ORDER) {
+      const known = !!S.dex[id];
+      const cell = document.createElement('div'); cell.className = 'cell';
+      cell.appendChild(spriteCanvas(id, !known));
+      const n = document.createElement('div'); n.className = 'nm'; n.textContent = known ? SPECIES[id].name : '???';
+      const h = document.createElement('div'); h.className = 'hint'; h.textContent = STAGES[SPECIES[id].stage].label + (known ? '' : ' · ' + SPECIES[id].hint);
+      cell.append(n, h); g.appendChild(cell);
+    }
+  });
+}
+
+function openLog() {
+  const items = S.log.slice(-40).reverse().map(l => `<li><time>${fmtClock(l.t)}</time>${l.msg}</li>`).join('');
+  const hist = S.history.slice().reverse().map(h => `<li><time>${h.gen}세대</time>${SPECIES[h.species].name} · ${fmtAge(h.ageMin)}</li>`).join('');
+  openPanel(`<h2>📜 기록</h2><ul class="log">${items || '<li>아직 기록이 없어요.</li>'}</ul>
+    ${hist ? `<h2 style="margin-top:14px">지난 친구들</h2><ul class="log">${hist}</ul>` : ''}
+    <div class="actions"><button data-close>닫기</button></div>`);
+}
+
+function openSettings() {
+  openPanel(`<h2>⚙️ 설정</h2>
+    <p>게임 속도 <span class="muted">(테스트용 · 빠르게 키워 보기)</span></p>
+    <div class="seg">${[1, 10, 60].map(v => `<button data-speed="${v}" class="${S.speed === v ? 'on' : ''}">×${v}</button>`).join('')}</div>
+    <p class="muted">×60이면 1분에 1시간이 흘러요. ×1로 돌아오면 시계가 현재 시각으로 맞춰져요.</p>
+    <div class="actions"><button id="reset">🥚 새 알로 다시 시작</button></div>
+    <p class="muted">도감 기록은 유지돼요. 저장은 이 브라우저에 자동으로 돼요.</p>
+    <div class="actions"><button data-close>닫기</button></div>`, (p) => {
+    p.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => {
+      advance(true);
+      S.speed = Number(b.dataset.speed);
+      if (S.speed === 1) S.gameTime = Date.now();
+      save(); updateHud(); closePanel(); say('게임 속도를 ×' + S.speed + '(으)로 바꿨어요.');
+    });
+    $('reset').onclick = () => {
+      if (!confirm('지금 키우는 친구와 헤어지고 새 알을 받을까요?')) return;
+      S.history.push({ gen: S.gen, species: S.species, ageMin: S.ageMin, reason: '새 알로 교체', t: S.gameTime });
+      S = newState(S); save(); closePanel(); updateHud(); say('새 알을 받았어요!');
+    };
+  });
+}
+
+function doAction(a) {
+  if (busy()) return;
+  if (S.stage === 0 && !['status', 'dex', 'log', 'settings'].includes(a)) { say('아직 알이에요. 조금만 기다려 주세요!'); return; }
+  ACTIONS[a] && ACTIONS[a]();
+}
+document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => doAction(b.dataset.act)));
+
+function showAwaySummary(events) {
+  if (!events.length) return;
+  const counts = {};
+  const order = [];
+  for (const e of events) { if (!counts[e.msg]) { counts[e.msg] = 0; order.push(e.msg); } counts[e.msg]++; }
+  const lines = order.slice(-12).map(m => `<li>${m}${counts[m] > 1 ? ` <b>×${counts[m]}</b>` : ''}</li>`).join('');
+  openPanel(`<h2>👋 자리를 비운 동안</h2><ul class="log">${lines}</ul>
+    <div class="actions"><button data-close>확인</button></div>`);
+}
+
+function showNotice() {
+  if (!pendingNotice) return false;
+  const n = pendingNotice; pendingNotice = null;
+  openPanel(`<h2>${n.title}</h2><p>${n.body}</p><div class="actions"><button data-close>확인</button></div>`);
+  return true;
+}
+
+/* ================= 시작 ================= */
+const away = advance(true);
+pet.x = (W - 16) / 2;
+save(); updateHud(); draw();
+if (!showNotice()) showAwaySummary(away);
+$('ticker').textContent = idleLine();
+
+setInterval(frame, 400);
+setInterval(() => {
+  const events = advance(false);
+  if (events.length && !$('modal').classList.contains('open')) showAwaySummary(events);
+  showNotice();
+  save(); updateHud();
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { const ev = advance(true); updateHud(); if (!showNotice()) showAwaySummary(ev); save(); } });
+
+// 개발/테스트용
+window.pixelPet = { get state() { return S; }, skip(min) { catchingUp = true; for (let i = 0; i < min; i++) stepMinute(); catchingUp = false; save(); updateHud(); draw(); } };
+})();
+</script>
+</body>
+</html>
