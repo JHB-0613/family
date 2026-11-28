@@ -58,6 +58,15 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(1.5rem,4vw,2rem)
 .meter .state{margin-left:auto;font-family:var(--f-body);font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--surface-2);color:var(--muted);align-self:center}
 .card.is-full .state{background:var(--full);color:var(--surface)}
 .bar{height:8px;border-radius:99px;background:var(--track);overflow:hidden}
+.plan{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.plan .prow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.plan .plbl{font-size:.8rem;font-weight:700;color:var(--muted)}
+.plan input[type=time]{width:auto;flex:0 0 auto}
+.plan .ans{font-family:var(--f-display);font-weight:600;font-size:1.2rem;font-variant-numeric:tabular-nums}
+.plan p{margin:0;font-size:.85rem;color:var(--muted)}
+.plan ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:.85rem}
+.plan li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.plan li span{flex:1 1 180px;min-width:0}
 .bar>i{display:block;height:100%;width:0;background:var(--c);transition:width .4s}
 @media (prefers-reduced-motion:reduce){.bar>i{transition:none}}
 
@@ -184,6 +193,41 @@ footer p{margin:0;max-width:70ch}
   }
   const mmss = s => { s=Math.max(0,Math.ceil(s)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
   const esc = s => String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const gcd=(a,b)=>b?gcd(b,a%b):a;
+  function planTarget(hhmm, now){
+    const [h,m] = String(hhmm||'14:00').split(':').map(Number);
+    const d = new Date(now); d.setHours(h||0, m||0, 0, 0);
+    if (d.getTime() <= now) d.setDate(d.getDate()+1); // 이미 지났으면 다음 날
+    return d.getTime();
+  }
+  // 목표 시각 T에 정확히 최대치가 되도록, 지금 쓸 수 있는 최대량 계산
+  function planHtml(g,c,now){
+    const T = planTarget(g.plan, now), when = fmtAt(T, now);
+    const dt = (T-now)/1000;
+    const t0 = c.full ? g.sec : c.toNext;          // 가득 찬 상태면 쓰는 순간부터 타이머 시작
+    const gained = dt >= t0 ? 1 + Math.floor((dt-t0)/g.sec) : 0; // T까지 회복되는 양
+    const fillAt = left => now + (t0 + (g.max-left-1)*g.sec)*1000; // 남긴 양 left에서 최대치 도달 시각
+    const x = c.live + gained - g.max;
+    const btn = n => `<button class="chip" data-act="spend" data-n="${n}">${n} 쓰기</button>`;
+    if (x < 0) return `<div class="ans">지금은 쓰지 마세요 · ${when}까지 못 채워요</div>
+      <p>하나도 안 써도 ${when}에는 ${c.live+gained} / ${g.max}이에요. 가득 차는 건 ${fmtAt(c.fullAt,now)}.</p>`;
+    if (x > c.live) return `<div class="ans">전부(${c.live}) 써도 돼요</div>
+      <p>다 써도 ${fmtAt(fillAt(0),now)}에 가득 차요. ${when}까지 회복분 ${x-c.live}개는 어쩔 수 없이 넘쳐요.</p>
+      ${c.live>0?`<div class="chips">${btn(c.live)}</div>`:''}`;
+    if (x === 0) return `<div class="ans">지금은 쓰지 마세요</div>
+      <p>그대로 두면 ${fmtAt(fillAt(c.live),now)}에 ${g.max}이 되고 ${when}까지 유지돼요. 손해 없음.</p>`;
+    let html = `<div class="ans">지금 최대 ${x}개 쓸 수 있어요</div>
+      <p>${x}개 쓰면 ${T-fillAt(c.live-x) < 60000 ? `${when}에 딱 ${g.max}이 돼요` : `${fmtAt(fillAt(c.live-x),now)}에 ${g.max}이 되고 ${when}까지 그대로예요`}. 넘쳐서 버리는 ${esc(g.res)} 없음.</p>`;
+    const costs = (g.costs||[]).filter(n=>n>0);
+    const u = costs.length ? costs.reduce(gcd) : 1;
+    if (u > 1 && x % u){
+      const lo = Math.floor(x/u)*u, hi = lo + u, items = [];
+      items.push(`<li><span><b>${lo}</b> 쓰기 → ${fmtAt(fillAt(c.live-lo),now)}에 가득, ${when}까지 ${x-lo}개 넘쳐 손해</span>${lo>0?btn(lo):''}</li>`);
+      if (hi <= c.live) items.push(`<li><span><b>${hi}</b> 쓰기 → ${when}엔 ${g.max-(hi-x)}개, ${fmtAt(fillAt(c.live-hi),now)}에 가득 (손해 없음)</span>${btn(hi)}</li>`);
+      html += `<p>${u}개 단위로만 쓸 수 있다면:</p><ul>${items.join('')}</ul>`;
+    } else html += `<div class="chips">${btn(x)}</div>`;
+    return html;
+  }
   function perHour(sec){ return (3600/sec).toFixed(sec%360===0||3600%sec===0?0:1); }
 
   // ---- 렌더 ----
@@ -222,6 +266,11 @@ footer p{margin:0;max-width:70ch}
         <div class="field"><label for="nx-${g.id}">다음 회복까지 (분:초)</label>
           <input id="nx-${g.id}" type="text" inputmode="numeric" placeholder="예: 5:12" data-in="next"></div>
         <button class="btn primary" data-act="set">입력</button>
+      </div>
+      <div class="plan">
+        <div class="prow"><label class="plbl" for="pt-${g.id}">이 시각에 딱 가득 차게</label>
+          <input id="pt-${g.id}" type="time" data-plan-time value="${esc(g.plan||'14:00')}"></div>
+        <div data-plan>${planHtml(g,c,now)}</div>
       </div>
       ${costs.length?`<div class="chips" aria-label="소모하기">${costs.map(n=>`<button class="chip" data-act="spend" data-n="${n}">−${n}</button>`).join('')}</div>`:''}
       ${open?settingsForm(g):''}
@@ -285,6 +334,8 @@ footer p{margin:0;max-width:70ch}
       set('[data-next]', c.full?'—':mmss(c.toNext));
       const b = el.querySelector('[data-bar]'); if(b) b.style.width = Math.min(100,c.live/g.max*100)+'%';
       el.classList.toggle('is-full', c.full);
+      const pl = el.querySelector('[data-plan]'); const ph = planHtml(g,c,now);
+      if (pl && pl.dataset.h !== ph){ pl.innerHTML = ph; pl.dataset.h = ph; }
     });
     summary.innerHTML = [
       fulls.length ? `<div class="item"><span class="lbl">지금 가득 참 · 낭비 중</span><span class="big" style="color:var(--full)">${fulls.map(g=>esc(g.name)).join(', ')}</span></div>` : '',
@@ -322,7 +373,7 @@ footer p{margin:0;max-width:70ch}
     }
     else if (act==='spend'){
       const c = calc(g, now); const n = Number(btn.dataset.n);
-      if (c.live < n) { btn.textContent = '부족'; setTimeout(()=>{btn.textContent='−'+n;},900); return; }
+      if (c.live < n) { const t0 = btn.textContent; btn.textContent = '부족'; setTimeout(()=>{btn.textContent=t0;},900); return; }
       // 회복 타이머는 유지: 가득 찬 상태가 아니었다면 진행 중인 카운트다운을 이어감
       g.next = c.full ? null : Math.round(c.toNext);
       g.cur = c.live - n; g.at = now; g.example = false;
@@ -355,6 +406,11 @@ footer p{margin:0;max-width:70ch}
       save(); render();
       const el = grid.querySelector(`[data-id="${id}"] [data-in="cur"]`); if(el) el.focus();
     }
+  });
+  grid.addEventListener('change', e=>{
+    if (!e.target.matches('[data-plan-time]')) return;
+    const g = find(e.target.closest('.card').dataset.id);
+    g.plan = e.target.value || '14:00'; save(); tick();
   });
   grid.addEventListener('keydown', e=>{
     if (e.key==='Enter' && e.target.matches('[data-in]')){ e.target.closest('.card').querySelector('[data-act="set"]').click(); }
