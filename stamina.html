@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>스태미나 충전 계산기</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=Chakra+Petch:wght@500;600;700&display=swap">
+<style>
+/* Layout: 상단 요약 띠(다음으로 가득 차는 게임) + 게임별 계기판 카드 그리드. 카드는 '가득 차는 시각' 순으로 정렬 */
+:root{
+  --bg:#eef1f5; --surface:#ffffff; --surface-2:#f5f7fa; --line:#d9dee6;
+  --fg:#18202b; --muted:#5d6876; --accent:#2f5bd3; --accent-ink:#ffffff;
+  --full:#c2410c; --ok:#15803d;
+  --track:#e3e7ee;
+  --f-display:"Chakra Petch","IBM Plex Sans KR",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f141b; --surface:#171e28; --surface-2:#1d2632; --line:#2a3544;
+  --fg:#e6ebf2; --muted:#93a0b1; --accent:#7c9cff; --accent-ink:#0f141b;
+  --full:#fb923c; --ok:#4ade80; --track:#263040; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f141b; --surface:#171e28; --surface-2:#1d2632; --line:#2a3544;
+  --fg:#e6ebf2; --muted:#93a0b1; --accent:#7c9cff; --accent-ink:#0f141b;
+  --full:#fb923c; --ok:#4ade80; --track:#263040; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px}
+.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+h1{font-family:var(--f-display);font-weight:700;font-size:clamp(1.5rem,4vw,2rem);margin:0;letter-spacing:.01em;text-wrap:balance}
+.sub{color:var(--muted);margin:2px 0 0;font-size:.9rem}
+.clock{font-family:var(--f-display);font-variant-numeric:tabular-nums;color:var(--muted);font-size:.95rem}
+
+.summary{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+.summary .lbl{font-size:.75rem;letter-spacing:.06em;color:var(--muted)}
+.summary .big{font-family:var(--f-display);font-weight:600;font-size:1.1rem}
+.summary .item{display:flex;flex-direction:column;min-width:0}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0;position:relative}
+.card.is-full{border-color:var(--full)}
+.head{display:flex;align-items:center;gap:10px}
+.dot{width:12px;height:12px;border-radius:3px;flex:none;background:var(--c)}
+.names{flex:1;min-width:0}
+.gname{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rname{font-size:.8rem;color:var(--muted)}
+.icon-btn{background:none;border:1px solid transparent;color:var(--muted);border-radius:6px;padding:4px 8px;font:inherit;font-size:.8rem;cursor:pointer}
+.icon-btn:hover{border-color:var(--line);color:var(--fg)}
+
+.meter{display:flex;align-items:baseline;gap:6px;font-family:var(--f-display);font-variant-numeric:tabular-nums}
+.meter .now{font-size:2.4rem;font-weight:700;line-height:1}
+.meter .max{color:var(--muted);font-size:1.1rem}
+.meter .state{margin-left:auto;font-family:var(--f-body);font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--surface-2);color:var(--muted);align-self:center}
+.card.is-full .state{background:var(--full);color:var(--surface)}
+.bar{height:8px;border-radius:99px;background:var(--track);overflow:hidden}
+.bar>i{display:block;height:100%;width:0;background:var(--c);transition:width .4s}
+@media (prefers-reduced-motion:reduce){.bar>i{transition:none}}
+
+.eta{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-variant-numeric:tabular-nums}
+.eta dt{color:var(--muted);font-size:.85rem}
+.eta dd{margin:0;font-weight:500;text-align:right}
+.eta dd.hl{font-family:var(--f-display);font-weight:600;font-size:1.05rem}
+
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.field{display:flex;flex-direction:column;gap:3px;flex:1 1 90px;min-width:0}
+.field label{font-size:.75rem;color:var(--muted)}
+input,select{font:inherit;color:var(--fg);background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:100%;font-variant-numeric:tabular-nums}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.btn{font:inherit;font-weight:500;border-radius:6px;padding:7px 12px;border:1px solid var(--line);background:var(--surface-2);color:var(--fg);cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--full)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:inherit;font-size:.8rem;font-variant-numeric:tabular-nums;padding:3px 9px;border-radius:99px;border:1px solid var(--line);background:none;color:var(--fg);cursor:pointer}
+.chip:hover{border-color:var(--c)}
+.settings{border-top:1px dashed var(--line);padding-top:12px;display:flex;flex-direction:column;gap:10px}
+.hint{font-size:.78rem;color:var(--muted);margin:0}
+
+.add{background:none;border:1.5px dashed var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px;justify-content:center}
+.add h2{font-size:.95rem;margin:0}
+footer{color:var(--muted);font-size:.8rem;display:flex;flex-direction:column;gap:4px}
+footer p{margin:0;max-width:70ch}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>스태미나 충전 계산기</h1>
+      <p class="sub">현재 값만 입력하면 레진·개척력·배터리·이성이 언제 가득 차는지 알려줘요.</p>
+    </div>
+    <div class="clock" id="clock"></div>
+  </header>
+
+  <section class="summary" id="summary" aria-live="polite"></section>
+
+  <section class="grid" id="grid"></section>
+
+  <footer>
+    <p>입력한 값은 이 브라우저에만 저장돼요. 다음 1포인트 회복까지 남은 시간을 함께 넣으면 분 단위까지 정확해져요.</p>
+    <p>최대치·회복 속도는 업데이트나 계정 레벨에 따라 달라질 수 있으니 카드의 ‘설정’에서 맞춰 주세요. (명일방주·엔드필드의 이성 최대치는 레벨마다 다릅니다.)</p>
+  </footer>
+</div>
+
+<script>
+(function(){
+  const KEY = 'stamina-calc-v1';
+  // 기본 프리셋: sec = 1포인트 회복에 걸리는 초
+  const PRESETS = [
+    {pid:'gi',  name:'원신',              res:'레진',        max:200, sec:480, color:'#d4a63a', costs:[20,40,60]},
+    {pid:'hsr', name:'붕괴: 스타레일',    res:'개척력',      max:300, sec:360, color:'#6a7cf0', costs:[10,30,40,60]},
+    {pid:'zzz', name:'젠레스 존 제로',    res:'배터리',      max:240, sec:360, color:'#e8742a', costs:[20,40,60]},
+    {pid:'ak',  name:'명일방주',          res:'이성',        max:135, sec:360, color:'#3fa7a3', costs:[18,21,36]},
+    {pid:'akef',name:'명일방주: 엔드필드',res:'이성',        max:300, sec:432, color:'#d1c43a', costs:[20,40,80]},
+    {pid:'ww',  name:'명조',              res:'결정 용액',   max:240, sec:360, color:'#5aa2d8', costs:[40,60]},
+  ];
+
+  const $ = s => document.querySelector(s);
+  const grid = $('#grid'), summary = $('#summary'), clock = $('#clock');
+  let openSettings = new Set();
+  let confirmDel = null;
+
+  function sample(){
+    const now = Date.now();
+    // 예시 값: 처음 열었을 때 보여주는 샘플
+    const seed = {gi:[132,300], hsr:[188,120], zzz:[240,0], ak:[61,200], akef:[95,50]};
+    return PRESETS.filter(p=>seed[p.pid]).map(p=>({
+      id: p.pid + '-' + Math.random().toString(36).slice(2,7),
+      name:p.name, res:p.res, max:p.max, sec:p.sec, color:p.color, costs:p.costs.slice(),
+      cur: seed[p.pid][0], next: null, at: now - seed[p.pid][1]*1000, target: null, example:true
+    }));
+  }
+  function load(){
+    try{ const v = JSON.parse(localStorage.getItem(KEY)); if(Array.isArray(v)) return v; }catch(e){}
+    return sample();
+  }
+  let games = load();
+  function save(){ try{ localStorage.setItem(KEY, JSON.stringify(games)); }catch(e){} }
+
+  // ---- 계산 ----
+  // at 시점에 cur 값, 다음 1포인트까지 next초 남음(null이면 막 회복됨 = sec초 남음)
+  function calc(g, now){
+    const sec = Math.max(1, g.sec);
+    const firstWait = (g.next != null && g.next > 0 && g.next <= sec) ? g.next : sec;
+    const elapsed = Math.max(0, (now - g.at)/1000);
+    let gained = 0, toNext = 0;
+    if (g.cur >= g.max){ gained = 0; }
+    else if (elapsed >= firstWait){ gained = 1 + Math.floor((elapsed - firstWait)/sec); toNext = sec - ((elapsed - firstWait) % sec); }
+    else { toNext = firstWait - elapsed; }
+    const live = Math.min(g.max, g.cur + gained);
+    const timeTo = v => { // v에 도달하는 시각(ms)
+      if (v <= g.cur) return g.at;
+      return g.at + (firstWait + (v - g.cur - 1)*sec)*1000;
+    };
+    const fullAt = g.cur >= g.max ? g.at : timeTo(g.max);
+    return {live, toNext: live>=g.max?0:toNext, fullAt, timeTo, full: live>=g.max};
+  }
+
+  // ---- 포맷 ----
+  const dayName = ['일','월','화','수','목','금','토'];
+  function fmtAt(ms, now){
+    const d = new Date(ms), n = new Date(now);
+    const d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const n0 = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+    const diff = Math.round((d0 - n0)/86400000);
+    const h = d.getHours(), m = d.getMinutes();
+    const t = (h<12?'오전 ':'오후 ') + ((h%12)||12) + ':' + String(m).padStart(2,'0');
+    const day = diff===0?'오늘':diff===1?'내일':diff===2?'모레':`${d.getMonth()+1}/${d.getDate()}(${dayName[d.getDay()]})`;
+    return day + ' ' + t;
+  }
+  function fmtDur(s){
+    s = Math.max(0, Math.round(s));
+    const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60), x = s%60;
+    if (d) return `${d}일 ${h}시간 ${m}분`;
+    if (h) return `${h}시간 ${m}분`;
+    if (m) return `${m}분 ${x}초`;
+    return `${x}초`;
+  }
+  const mmss = s => { s=Math.max(0,Math.ceil(s)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+  const esc = s => String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function perHour(sec){ return (3600/sec).toFixed(sec%360===0||3600%sec===0?0:1); }
+
+  // ---- 렌더 ----
+  function render(){
+    const now = Date.now();
+    const order = games.map(g=>({g, c:calc(g,now)}))
+      .sort((a,b)=> (a.c.full?0:1)-(b.c.full?0:1) || a.c.fullAt-b.c.fullAt);
+    grid.innerHTML = order.map(({g,c})=>card(g,c,now)).join('') + addCard();
+    tick();
+  }
+
+  function card(g,c,now){
+    const pct = Math.min(100, c.live/g.max*100);
+    const open = openSettings.has(g.id);
+    const tgt = g.target && g.target>c.live && g.target<=g.max ? g.target : null;
+    const costs = (g.costs||[]).filter(n=>n>0);
+    return `
+    <article class="card${c.full?' is-full':''}" data-id="${g.id}" style="--c:${esc(g.color)}">
+      <div class="head">
+        <span class="dot" aria-hidden="true"></span>
+        <div class="names"><div class="gname">${esc(g.name)}</div><div class="rname">${esc(g.res)} · ${fmtDur(g.sec)}마다 1 (시간당 ${perHour(g.sec)})</div></div>
+        <button class="icon-btn" data-act="toggle" aria-expanded="${open}">${open?'닫기':'설정'}</button>
+      </div>
+      <div class="meter"><span class="now" data-live>${c.live}</span><span class="max">/ ${g.max}</span>
+        <span class="state" data-state>${c.full?'가득 참':Math.round(pct)+'%'}</span></div>
+      <div class="bar"><i data-bar style="width:${pct}%"></i></div>
+      <dl class="eta">
+        <dt>가득 차는 시각</dt><dd class="hl" data-fullat>${c.full?'이미 가득 참':fmtAt(c.fullAt,now)}</dd>
+        <dt>남은 시간</dt><dd data-left>${c.full?'—':fmtDur((c.fullAt-now)/1000)}</dd>
+        <dt>다음 +1까지</dt><dd data-next>${c.full?'—':mmss(c.toNext)}</dd>
+        ${tgt?`<dt>${tgt} 도달</dt><dd data-target>${fmtAt(c.timeTo(tgt),now)}</dd>`:''}
+      </dl>
+      <div class="row">
+        <div class="field"><label for="cur-${g.id}">지금 ${esc(g.res)}</label>
+          <input id="cur-${g.id}" type="number" inputmode="numeric" min="0" max="${g.max*10}" placeholder="${c.live}" data-in="cur"></div>
+        <div class="field"><label for="nx-${g.id}">다음 회복까지 (분:초)</label>
+          <input id="nx-${g.id}" type="text" inputmode="numeric" placeholder="예: 5:12" data-in="next"></div>
+        <button class="btn primary" data-act="set">입력</button>
+      </div>
+      ${costs.length?`<div class="chips" aria-label="소모하기">${costs.map(n=>`<button class="chip" data-act="spend" data-n="${n}">−${n}</button>`).join('')}</div>`:''}
+      ${open?settingsForm(g):''}
+    </article>`;
+  }
+
+  function settingsForm(g){
+    const del = confirmDel===g.id;
+    return `<div class="settings">
+      <div class="row">
+        <div class="field" style="flex-basis:140px"><label for="nm-${g.id}">게임 이름</label><input id="nm-${g.id}" data-f="name" value="${esc(g.name)}"></div>
+        <div class="field"><label for="rs-${g.id}">자원 이름</label><input id="rs-${g.id}" data-f="res" value="${esc(g.res)}"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="mx-${g.id}">최대치</label><input id="mx-${g.id}" type="number" min="1" data-f="max" value="${g.max}"></div>
+        <div class="field"><label for="iv-${g.id}">1 회복 시간 (분:초)</label><input id="iv-${g.id}" data-f="sec" value="${mmss(g.sec)}"></div>
+        <div class="field" style="flex:0 0 56px"><label for="co-${g.id}">색</label><input id="co-${g.id}" type="color" data-f="color" value="${esc(g.color)}" style="padding:2px;height:38px"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="tg-${g.id}">목표치 알림 (선택)</label><input id="tg-${g.id}" type="number" min="1" data-f="target" value="${g.target??''}" placeholder="예: 160"></div>
+        <div class="field" style="flex-basis:140px"><label for="cs-${g.id}">소모 버튼 (쉼표로)</label><input id="cs-${g.id}" data-f="costs" value="${(g.costs||[]).join(', ')}"></div>
+      </div>
+      <div class="row" style="justify-content:space-between">
+        <button class="btn ${del?'danger':''}" data-act="del">${del?'한 번 더 누르면 삭제':'삭제'}</button>
+        <button class="btn primary" data-act="saveset">저장</button>
+      </div>
+    </div>`;
+  }
+
+  function addCard(){
+    const used = new Set(games.map(g=>g.name));
+    const opts = PRESETS.filter(p=>!used.has(p.name)).map(p=>`<option value="${p.pid}">${p.name} (${p.res})</option>`).join('');
+    return `<div class="add">
+      <h2>게임 추가</h2>
+      <div class="row">
+        <div class="field" style="flex-basis:160px"><label for="add-sel">프리셋</label>
+          <select id="add-sel">${opts}<option value="custom">직접 입력…</option></select></div>
+        <button class="btn" data-act="add">추가</button>
+      </div>
+      ${games.some(g=>g.example)?'<p class="hint">지금 보이는 값은 예시예요. 각 카드에 현재 값을 입력하면 내 기록으로 바뀝니다.</p>':''}
+    </div>`;
+  }
+
+  // 1초마다 숫자만 갱신 (입력 중인 필드는 건드리지 않음)
+  let lastOrderKey = '';
+  function tick(){
+    const now = Date.now();
+    clock.textContent = '현재 ' + fmtAt(now, now).replace('오늘 ','') + ':' + String(new Date(now).getSeconds()).padStart(2,'0');
+    let next = null;
+    const fulls = [];
+    games.forEach(g=>{
+      const c = calc(g, now);
+      const el = grid.querySelector(`[data-id="${g.id}"]`);
+      if (c.full) fulls.push(g); else if(!next || c.fullAt < next.c.fullAt) next = {g,c};
+      if(!el) return;
+      const set = (s,v)=>{const n=el.querySelector(s); if(n && n.textContent!==v) n.textContent=v;};
+      set('[data-live]', String(c.live));
+      set('[data-state]', c.full?'가득 참':Math.round(c.live/g.max*100)+'%');
+      set('[data-fullat]', c.full?'이미 가득 참':fmtAt(c.fullAt,now));
+      set('[data-left]', c.full?'—':fmtDur((c.fullAt-now)/1000));
+      set('[data-next]', c.full?'—':mmss(c.toNext));
+      const b = el.querySelector('[data-bar]'); if(b) b.style.width = Math.min(100,c.live/g.max*100)+'%';
+      el.classList.toggle('is-full', c.full);
+    });
+    summary.innerHTML = [
+      fulls.length ? `<div class="item"><span class="lbl">지금 가득 참 · 낭비 중</span><span class="big" style="color:var(--full)">${fulls.map(g=>esc(g.name)).join(', ')}</span></div>` : '',
+      next ? `<div class="item"><span class="lbl">다음으로 가득 차는 게임</span><span class="big">${esc(next.g.name)} · ${fmtAt(next.c.fullAt,now)}</span></div>
+              <div class="item"><span class="lbl">남은 시간</span><span class="big">${fmtDur((next.c.fullAt-now)/1000)}</span></div>` : '',
+      !games.length ? `<div class="item"><span class="lbl">시작하기</span><span class="big">아래에서 게임을 추가하세요</span></div>` : ''
+    ].join('');
+    // 정렬 순서가 바뀌면(누군가 가득 참) 다시 그림 — 단, 입력 중이 아닐 때만
+    const key = games.map(g=>[g.id, calc(g,now).full]).join();
+    if (key!==lastOrderKey){ const busy = document.activeElement && grid.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName);
+      if(lastOrderKey && !busy){ lastOrderKey = key; render(); return; } lastOrderKey = key; }
+  }
+
+  function parseMMSS(s){
+    s = String(s||'').trim(); if(!s) return null;
+    if (s.includes(':')){ const [m,x] = s.split(':').map(Number); if(isNaN(m)||isNaN(x)) return null; return m*60+x; }
+    const n = Number(s); return isNaN(n)?null:Math.round(n*60); // 숫자만 쓰면 분
+  }
+  const find = id => games.find(g=>g.id===id);
+
+  grid.addEventListener('click', e=>{
+    const btn = e.target.closest('[data-act]'); if(!btn) return;
+    const act = btn.dataset.act;
+    const cardEl = btn.closest('.card');
+    const g = cardEl && find(cardEl.dataset.id);
+    const now = Date.now();
+    if (act==='toggle'){ openSettings.has(g.id)?openSettings.delete(g.id):openSettings.add(g.id); confirmDel=null; render(); }
+    else if (act==='set'){
+      const v = cardEl.querySelector('[data-in="cur"]').value;
+      const nx = parseMMSS(cardEl.querySelector('[data-in="next"]').value);
+      const live = calc(g, now).live;
+      g.cur = v==='' ? live : Math.max(0, Math.round(Number(v)));
+      g.next = nx; g.at = now; g.example = false;
+      save(); render();
+    }
+    else if (act==='spend'){
+      const c = calc(g, now); const n = Number(btn.dataset.n);
+      if (c.live < n) { btn.textContent = '부족'; setTimeout(()=>{btn.textContent='−'+n;},900); return; }
+      // 회복 타이머는 유지: 가득 찬 상태가 아니었다면 진행 중인 카운트다운을 이어감
+      g.next = c.full ? null : Math.round(c.toNext);
+      g.cur = c.live - n; g.at = now; g.example = false;
+      save(); render();
+    }
+    else if (act==='saveset'){
+      const val = f => cardEl.querySelector(`[data-f="${f}"]`).value;
+      const live = calc(g, now);
+      g.cur = live.live; g.next = live.full?null:Math.round(live.toNext); g.at = now; // 설정 변경 전 현재값 고정
+      g.name = val('name').trim() || g.name;
+      g.res = val('res').trim() || g.res;
+      g.max = Math.max(1, Math.round(Number(val('max'))||g.max));
+      const s = parseMMSS(val('sec')); if (s && s>0) g.sec = s;
+      g.color = val('color') || g.color;
+      const t = Number(val('target')); g.target = t>0 ? Math.round(t) : null;
+      g.costs = val('costs').split(/[,\s]+/).map(Number).filter(n=>n>0).slice(0,6);
+      if (g.next && g.next > g.sec) g.next = g.sec;
+      openSettings.delete(g.id); save(); render();
+    }
+    else if (act==='del'){
+      if (confirmDel===g.id){ games = games.filter(x=>x.id!==g.id); confirmDel=null; save(); render(); }
+      else { confirmDel = g.id; render(); }
+    }
+    else if (act==='add'){
+      const pid = $('#add-sel').value;
+      const p = PRESETS.find(x=>x.pid===pid) || {name:'새 게임', res:'스태미나', max:200, sec:360, color:'#8b8fa3', costs:[20,40]};
+      const id = (p.pid||'custom') + '-' + Math.random().toString(36).slice(2,7);
+      games.push({id, name:p.name, res:p.res, max:p.max, sec:p.sec, color:p.color, costs:p.costs.slice(), cur:0, next:null, at:now, target:null});
+      if (!p.pid) openSettings.add(id);
+      save(); render();
+      const el = grid.querySelector(`[data-id="${id}"] [data-in="cur"]`); if(el) el.focus();
+    }
+  });
+  grid.addEventListener('keydown', e=>{
+    if (e.key==='Enter' && e.target.matches('[data-in]')){ e.target.closest('.card').querySelector('[data-act="set"]').click(); }
+  });
+
+  render();
+  setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>
